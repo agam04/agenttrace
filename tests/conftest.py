@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
+
+import pytest
 
 from agentrace.exporters.sqlite_exporter import SQLiteExporter
 from agentrace.spans import Span, SpanType, Trace, TraceStatus

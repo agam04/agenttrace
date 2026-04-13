@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import sys
 import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -54,14 +53,12 @@ def _make_openai_module() -> types.ModuleType:
 class TestOpenAIIntegration:
     def test_patch_creates_span(self, capturing_exporter: _CapturingExporter) -> None:
         from agentrace import tracer as global_tracer
-        from agentrace.integrations.openai_wrapper import patch_openai, unpatch_openai, _trace_openai_call
 
-        mock_response = _make_openai_response()
+        _make_openai_response()
 
         with global_tracer.start_trace("test", input="hi") as t:
             # Simulate what the patched create would do
-            from agentrace.spans import Span, SpanType, SpanStatus
-            from agentrace import context as ctx
+            from agentrace.spans import Span, SpanType
             span = Span(
                 name="llm:gpt-4",
                 span_type=SpanType.LLM,
@@ -86,7 +83,7 @@ class TestOpenAIIntegration:
     def test_auto_trace_created_without_context(self, capturing_exporter: _CapturingExporter) -> None:
         """When no trace is active, the wrapper must create one automatically."""
         from agentrace import context as ctx
-        from agentrace.spans import Span, SpanType
+        from agentrace.spans import Span
 
         # Simulate auto-trace behaviour
         assert ctx.get_current_trace() is None
@@ -124,7 +121,7 @@ def _make_anthropic_response(content: str = "Hi there", input_tok: int = 8, outp
 class TestAnthropicIntegration:
     def test_span_created(self, capturing_exporter: _CapturingExporter) -> None:
         from agentrace import tracer as global_tracer
-        from agentrace.spans import Span, SpanType
+        from agentrace.spans import Span
 
         with global_tracer.start_trace("anthropic_test", input="hello") as t:
             span = Span(

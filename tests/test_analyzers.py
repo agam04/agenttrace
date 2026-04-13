@@ -47,7 +47,6 @@ class TestCostAnalyzer:
         assert cost == pytest.approx(0.01 + 0.02)
 
     def test_total_cost(self, tmp_db: SQLiteExporter) -> None:
-        from agentrace.spans import Span, SpanStatus
         trace = Trace(name="test")
         span = Span(name="llm", span_type=SpanType.LLM, trace_id=trace.trace_id)
         span.set_tokens(100, 50)

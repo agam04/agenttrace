@@ -6,12 +6,10 @@ import io
 import json
 from pathlib import Path
 
-import pytest
-
 from agentrace.exporters.console_exporter import ConsoleExporter
 from agentrace.exporters.json_exporter import JsonExporter
 from agentrace.exporters.sqlite_exporter import SQLiteExporter
-from agentrace.spans import Span, SpanType, Trace, TraceStatus
+from agentrace.spans import Trace
 
 
 class TestSQLiteExporter:

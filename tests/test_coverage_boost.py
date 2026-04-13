@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,7 +13,6 @@ from agentrace.analyzers.latency_analyzer import LatencyAnalyzer
 from agentrace.decorators import trace
 from agentrace.exporters.sqlite_exporter import SQLiteExporter
 from agentrace.spans import Span, SpanStatus, SpanType, Trace, TraceStatus
-
 
 # ── Shared exporter ────────────────────────────────────────────────────────────
 
@@ -224,8 +222,8 @@ class TestErrorAnalyzerMore:
 
 class TestLangChainCallback:
     def test_chain_start_end(self, cap: _Cap) -> None:
+
         from agentrace.integrations.langchain_cb import AgentraceCallbackHandler
-        from unittest.mock import MagicMock
 
         handler = AgentraceCallbackHandler(trace_name="lc_test")
         run_id = uuid4()
@@ -245,8 +243,9 @@ class TestLangChainCallback:
         assert cap.traces[0].status == TraceStatus.COMPLETED
 
     def test_llm_start_end(self, cap: _Cap) -> None:
-        from agentrace.integrations.langchain_cb import AgentraceCallbackHandler
         from unittest.mock import MagicMock
+
+        from agentrace.integrations.langchain_cb import AgentraceCallbackHandler
 
         handler = AgentraceCallbackHandler(trace_name="lc_llm")
         chain_id = uuid4()

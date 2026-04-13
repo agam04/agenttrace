@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from pathlib import Path
 
 import pytest
 
-from agentrace.spans import SpanStatus, SpanType, TraceStatus
-from agentrace.tracer import Tracer, _NoopExporter
+from agentrace.spans import SpanType, TraceStatus
+from agentrace.tracer import Tracer
 
 
 class _CapturingExporter:
@@ -46,7 +45,7 @@ class TestTracer:
 
     def test_failed_trace(self, tracer: Tracer, exp: _CapturingExporter) -> None:
         with pytest.raises(ValueError):
-            with tracer.start_trace("test") as t:
+            with tracer.start_trace("test"):
                 raise ValueError("boom")
 
         assert len(exp.traces) == 1
@@ -69,7 +68,7 @@ class TestTracer:
         with tracer.start_trace("test"):
             with pytest.raises(RuntimeError):
                 with tracer.start_trace("test2") as t2:
-                    with t2.span("bad") as s:
+                    with t2.span("bad"):
                         raise RuntimeError("span fail")
 
         # The second trace (which raised) should have the span with ERROR status
