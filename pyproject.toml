@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentrace"
+version = "0.1.0"
+description = "Lightweight tracing and observability for AI agents. Drop a decorator, see everything."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Agam Gupta", email = "agam@example.com" }]
+keywords = ["ai", "agents", "observability", "tracing", "llm", "openai", "anthropic", "langchain"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "rich>=13.7.0",
+    "aiosqlite>=0.19.0",
+    "python-multipart>=0.0.6",
+    "jinja2>=3.1.0",
+]
+
+[project.optional-dependencies]
+openai = ["openai>=1.0.0"]
+anthropic = ["anthropic>=0.18.0"]
+langchain = ["langchain>=0.1.0"]
+all = ["openai>=1.0.0", "anthropic>=0.18.0", "langchain>=0.1.0"]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "httpx>=0.26.0",
+    "ruff>=0.2.0",
+    "mypy>=1.8.0",
+]
+
+[project.scripts]
+agentrace = "agentrace.server.app:cli"
+
+[project.urls]
+Homepage = "https://github.com/agam04/agentrace"
+Repository = "https://github.com/agam04/agentrace"
+Issues = "https://github.com/agam04/agentrace/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentrace"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "--cov=agentrace --cov-report=term-missing --cov-fail-under=70"
+
+[tool.coverage.run]
+source = ["src/agentrace"]

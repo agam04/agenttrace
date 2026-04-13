@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>agentrace — AI Agent Observability</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --bg2: #1a1d27;
+    --bg3: #252836;
+    --border: #2d3148;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #64748b;
+    --accent: #6366f1;
+    --accent2: #818cf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+    --blue: #3b82f6;
+    --cyan: #06b6d4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; font-size: 14px; }
+  a { color: var(--accent2); text-decoration: none; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
+  .header { grid-column: 1/-1; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; gap: 16px; }
+  .header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  .header h1 span { color: var(--accent2); }
+  .header .stats-bar { display: flex; gap: 24px; margin-left: 32px; }
+  .header .stat { font-size: 12px; color: var(--text2); }
+  .header .stat strong { color: var(--text); font-size: 14px; }
+
+  .sidebar { background: var(--bg2); border-right: 1px solid var(--border); overflow-y: auto; }
+  .main { overflow-y: auto; }
+
+  /* Nav */
+  .nav-section { padding: 16px 12px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text3); }
+  .nav-item { padding: 8px 16px; cursor: pointer; border-radius: 6px; margin: 2px 8px; display: flex; align-items: center; gap: 8px; transition: background 0.15s; }
+  .nav-item:hover { background: var(--bg3); }
+  .nav-item.active { background: var(--accent); color: white; }
+
+  /* Trace list */
+  .trace-list { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .trace-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .trace-card:hover { border-color: var(--accent); background: var(--bg3); }
+  .trace-card.selected { border-color: var(--accent2); background: var(--bg3); }
+  .trace-card .tc-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .trace-card .tc-name { font-weight: 600; font-size: 13px; }
+  .trace-card .tc-meta { display: flex; gap: 12px; color: var(--text2); font-size: 12px; flex-wrap: wrap; margin-top: 4px; }
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .badge-ok { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-error { background: rgba(239,68,68,0.15); color: var(--red); }
+  .badge-running { background: rgba(245,158,11,0.15); color: var(--yellow); }
+
+  /* Detail panel */
+  .detail { padding: 24px; }
+  .detail h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .detail .detail-meta { display: flex; gap: 16px; color: var(--text2); font-size: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .detail-meta span strong { color: var(--text); }
+
+  /* Span tree */
+  .span-tree { display: flex; flex-direction: column; gap: 4px; }
+  .span-node { border-left: 2px solid var(--border); margin-left: 0; }
+  .span-row { display: flex; align-items: center; padding: 8px 12px; border-radius: 6px; cursor: pointer; gap: 8px; transition: background 0.1s; }
+  .span-row:hover { background: var(--bg3); }
+  .span-row.expanded { background: var(--bg3); border-radius: 6px 6px 0 0; }
+  .span-type-badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+  .st-LLM { background: rgba(99,102,241,0.2); color: var(--accent2); }
+  .st-TOOL { background: rgba(6,182,212,0.2); color: var(--cyan); }
+  .st-RETRIEVAL { background: rgba(245,158,11,0.2); color: var(--yellow); }
+  .st-CHAIN { background: rgba(59,130,246,0.2); color: var(--blue); }
+  .st-CUSTOM { background: rgba(148,163,184,0.2); color: var(--text2); }
+  .span-name { font-weight: 500; flex: 1; }
+  .span-dur { color: var(--yellow); font-size: 12px; font-family: monospace; }
+  .span-tokens { color: var(--blue); font-size: 12px; font-family: monospace; }
+  .span-cost { color: var(--green); font-size: 12px; font-family: monospace; }
+  .span-status { font-size: 12px; }
+  .span-detail { background: var(--bg); border: 1px solid var(--border); border-radius: 0 0 6px 6px; padding: 12px 16px; font-size: 12px; display: none; margin-bottom: 4px; }
+  .span-detail.show { display: block; }
+  .span-detail pre { white-space: pre-wrap; word-break: break-all; color: var(--text2); max-height: 200px; overflow-y: auto; background: var(--bg2); padding: 8px; border-radius: 4px; margin-top: 4px; font-family: monospace; font-size: 11px; }
+  .span-detail .dl { display: grid; grid-template-columns: 120px 1fr; gap: 4px 8px; }
+  .span-detail .dl dt { color: var(--text3); }
+  .span-detail .dl dd { color: var(--text); }
+
+  /* Children indent */
+  .span-children { margin-left: 20px; border-left: 1px solid var(--border); padding-left: 8px; }
+
+  /* Stats dashboard */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .stat-card .sc-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3); margin-bottom: 8px; }
+  .stat-card .sc-value { font-size: 28px; font-weight: 700; }
+  .stat-card .sc-sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .chart-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .chart-card h3 { font-size: 13px; font-weight: 600; margin-bottom: 16px; color: var(--text2); }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 60px 20px; color: var(--text3); }
+  .empty h3 { font-size: 16px; margin-bottom: 8px; color: var(--text2); }
+
+  /* Pagination */
+  .pagination { display: flex; gap: 8px; justify-content: center; padding: 16px; }
+  .btn { padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); cursor: pointer; font-size: 13px; transition: all 0.15s; }
+  .btn:hover { border-color: var(--accent); color: var(--accent2); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .tab { padding: 8px 16px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--text2); font-size: 13px; transition: all 0.15s; }
+  .tab.active { border-color: var(--accent); color: var(--text); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* Input display */
+  .io-block { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 12px; margin-top: 8px; }
+  .io-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3); margin-bottom: 6px; }
+  .io-content { font-family: monospace; font-size: 12px; color: var(--text2); white-space: pre-wrap; word-break: break-all; max-height: 150px; overflow-y: auto; }
+
+  .loading { text-align: center; padding: 40px; color: var(--text3); }
+  .error-msg { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; padding: 12px; color: var(--red); margin: 16px; }
+
+  @media (max-width: 768px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .charts-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="header">
+    <h1>agent<span>trace</span></h1>
+    <div class="stats-bar" id="headerStats"></div>
+  </header>
+
+  <nav class="sidebar">
+    <div class="nav-section">Views</div>
+    <div class="nav-item active" onclick="showView('traces')" id="nav-traces">
+      <span>📋</span> Traces
+    </div>
+    <div class="nav-item" onclick="showView('stats')" id="nav-stats">
+      <span>📊</span> Dashboard
+    </div>
+    <div class="nav-section">Database</div>
+    <div id="dbInfo" style="padding: 8px 16px; font-size: 11px; color: var(--text3);">Loading…</div>
+  </nav>
+
+  <main class="main" id="mainContent">
+    <div class="loading">Loading traces…</div>
+  </main>
+</div>
+
+<script>
+const API = '';
+let currentView = 'traces';
+let currentTraceId = null;
+let currentPage = 0;
+const PAGE_SIZE = 20;
+let costChart = null;
+let latencyChart = null;
+
+// ── Utilities ────────────────────────────────────────────────────────────────
+async function api(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+function fmtMs(ms) {
+  if (!ms) return '—';
+  return ms >= 1000 ? (ms/1000).toFixed(2) + 's' : Math.round(ms) + 'ms';
+}
+
+function fmtCost(usd) {
+  if (!usd) return '—';
+  return '$' + usd.toFixed(4);
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString();
+}
+
+function statusBadge(status) {
+  const map = { COMPLETED: ['badge-ok','✓ OK'], FAILED: ['badge-error','✗ Failed'], RUNNING: ['badge-running','⟳ Running'] };
+  const [cls, label] = map[status] || ['badge-running', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+// ── Navigation ───────────────────────────────────────────────────────────────
+function showView(view) {
+  currentView = view;
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  const navEl = document.getElementById('nav-' + view);
+  if (navEl) navEl.classList.add('active');
+
+  if (view === 'traces') renderTraceList();
+  else if (view === 'stats') renderStats();
+}
+
+// ── Header Stats ─────────────────────────────────────────────────────────────
+async function loadHeaderStats() {
+  try {
+    const stats = await api('/api/stats');
+    const el = document.getElementById('headerStats');
+    el.innerHTML = `
+      <div class="stat"><strong>${stats.total_traces || 0}</strong><br/>Traces</div>
+      <div class="stat"><strong style="color:var(--green)">${((1-(stats.error_rate||0))*100).toFixed(0)}%</strong><br/>Success</div>
+      <div class="stat"><strong style="color:var(--yellow)">${fmtMs(stats.avg_duration_ms)}</strong><br/>Avg Latency</div>
+      <div class="stat"><strong style="color:var(--green)">${fmtCost(stats.total_cost_usd)}</strong><br/>Total Cost</div>
+    `;
+    document.getElementById('dbInfo').textContent = `${stats.total_traces || 0} traces stored`;
+  } catch(e) {
+    console.warn('Could not load stats:', e);
+  }
+}
+
+// ── Trace List ────────────────────────────────────────────────────────────────
+async function renderTraceList() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = '<div class="loading">Loading traces…</div>';
+
+  try {
+    const data = await api(`/api/traces?limit=${PAGE_SIZE}&offset=${currentPage * PAGE_SIZE}`);
+    const traces = data.traces || [];
+    const total = data.total || 0;
+
+    if (traces.length === 0) {
+      main.innerHTML = `<div class="empty"><h3>No traces yet</h3><p>Start tracing your agent and traces will appear here.</p></div>`;
+      return;
+    }
+
+    main.innerHTML = `
+      <div style="display:flex;gap:16px;height:100%;">
+        <div style="flex:0 0 400px;overflow-y:auto;border-right:1px solid var(--border);">
+          <div class="trace-list" id="traceList"></div>
+          <div class="pagination">
+            <button class="btn" id="btnPrev" onclick="changePage(-1)">← Prev</button>
+            <span style="padding:6px 12px;font-size:12px;color:var(--text2);">${currentPage*PAGE_SIZE+1}–${Math.min((currentPage+1)*PAGE_SIZE, total)} of ${total}</span>
+            <button class="btn" id="btnNext" onclick="changePage(1)">Next →</button>
+          </div>
+        </div>
+        <div style="flex:1;overflow-y:auto;" id="traceDetailPane">
+          <div class="empty" style="margin-top:60px;"><h3>Select a trace</h3><p>Click a trace on the left to see its details.</p></div>
+        </div>
+      </div>
+    `;
+
+    const list = document.getElementById('traceList');
+    traces.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'trace-card' + (t.trace_id === currentTraceId ? ' selected' : '');
+      card.innerHTML = `
+        <div class="tc-header">
+          <span class="tc-name">${escHtml(t.name)}</span>
+          ${statusBadge(t.status)}
+        </div>
+        <div class="tc-meta">
+          <span>${fmtTime(t.start_time)}</span>
+          <span style="color:var(--yellow)">${fmtMs(t.total_duration_ms)}</span>
+          ${t.total_tokens ? `<span style="color:var(--blue)">${t.total_tokens} tok</span>` : ''}
+          ${t.total_cost_usd ? `<span style="color:var(--green)">${fmtCost(t.total_cost_usd)}</span>` : ''}
+        </div>
+      `;
+      card.onclick = () => {
+        currentTraceId = t.trace_id;
+        document.querySelectorAll('.trace-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        loadTraceDetail(t.trace_id);
+      };
+      list.appendChild(card);
+    });
+
+    document.getElementById('btnPrev').disabled = currentPage === 0;
+    document.getElementById('btnNext').disabled = (currentPage + 1) * PAGE_SIZE >= total;
+
+    if (currentTraceId) loadTraceDetail(currentTraceId);
+
+  } catch(e) {
+    main.innerHTML = `<div class="error-msg">Failed to load traces: ${e.message}</div>`;
+  }
+}
+
+async function changePage(delta) {
+  currentPage = Math.max(0, currentPage + delta);
+  await renderTraceList();
+}
+
+// ── Trace Detail ──────────────────────────────────────────────────────────────
+async function loadTraceDetail(traceId) {
+  const pane = document.getElementById('traceDetailPane');
+  if (!pane) return;
+  pane.innerHTML = '<div class="loading">Loading…</div>';
+
+  try {
+    const trace = await api(`/api/traces/${traceId}`);
+    renderTraceDetail(pane, trace);
+  } catch(e) {
+    pane.innerHTML = `<div class="error-msg">Failed to load trace: ${e.message}</div>`;
+  }
+}
+
+function renderTraceDetail(pane, trace) {
+  const spans = trace.spans || [];
+  const tree = buildSpanTree(spans);
+
+  pane.innerHTML = `
+    <div class="detail">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+        <h2>${escHtml(trace.name)}</h2>
+        ${statusBadge(trace.status)}
+      </div>
+      <div class="detail-meta">
+        <span><strong>ID:</strong> ${trace.trace_id.slice(0,8)}…</span>
+        <span><strong>Started:</strong> ${fmtTime(trace.start_time)}</span>
+        <span><strong>Duration:</strong> ${fmtMs(trace.total_duration_ms)}</span>
+        ${trace.total_tokens ? `<span><strong>Tokens:</strong> ${trace.total_tokens}</span>` : ''}
+        ${trace.total_cost_usd ? `<span><strong>Cost:</strong> ${fmtCost(trace.total_cost_usd)}</span>` : ''}
+      </div>
+
+      ${trace.input ? `
+        <div class="io-block" style="margin-bottom:16px;">
+          <div class="io-label">Input</div>
+          <div class="io-content">${escHtml(trace.input)}</div>
+        </div>` : ''}
+
+      ${trace.output ? `
+        <div class="io-block" style="margin-bottom:16px;">
+          <div class="io-label">Output</div>
+          <div class="io-content">${escHtml(trace.output)}</div>
+        </div>` : ''}
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <h3 style="font-size:14px;font-weight:600;">Spans (${spans.length})</h3>
+        <button class="btn" onclick="deleteTrace('${trace.trace_id}')" style="font-size:11px;padding:4px 10px;color:var(--red);border-color:rgba(239,68,68,0.3)">Delete</button>
+      </div>
+      <div class="span-tree" id="spanTree">${renderSpanNodes(tree, 0)}</div>
+    </div>
+  `;
+
+  // Bind click events for span expansion
+  pane.querySelectorAll('.span-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const detail = row.nextElementSibling;
+      if (detail && detail.classList.contains('span-detail')) {
+        detail.classList.toggle('show');
+        row.classList.toggle('expanded');
+      }
+    });
+  });
+}
+
+function buildSpanTree(spans) {
+  const byId = {};
+  spans.forEach(s => { byId[s.span_id] = {...s, _children: []}; });
+  const roots = [];
+  Object.values(byId).forEach(s => {
+    if (s.parent_span_id && byId[s.parent_span_id]) {
+      byId[s.parent_span_id]._children.push(s);
+    } else {
+      roots.push(s);
+    }
+  });
+  return roots;
+}
+
+function renderSpanNodes(spans, depth) {
+  return spans.map(span => {
+    const statusMark = span.status === 'OK' ? '<span style="color:var(--green)">✓</span>' : '<span style="color:var(--red)">✗</span>';
+    const tokens = span.input_tokens != null ? `${span.input_tokens}→${span.output_tokens}` : '';
+    const inputPreview = span.input_data ? escHtml(String(span.input_data).slice(0, 500)) : '';
+    const outputPreview = span.output_data ? escHtml(String(span.output_data).slice(0, 500)) : '';
+
+    const detailRows = [
+      ['Type', span.span_type],
+      span.model ? ['Model', span.model] : null,
+      span.provider ? ['Provider', span.provider] : null,
+      span.temperature != null ? ['Temperature', span.temperature] : null,
+      tokens ? ['Tokens', `${tokens} (total: ${span.total_tokens})`] : null,
+      span.cost_usd != null ? ['Cost', fmtCost(span.cost_usd)] : null,
+      span.duration_ms != null ? ['Duration', fmtMs(span.duration_ms)] : null,
+      span.tool_name ? ['Tool', span.tool_name] : null,
+      span.error_type ? ['Error Type', span.error_type] : null,
+      span.error_message ? ['Error', span.error_message] : null,
+    ].filter(Boolean);
+
+    const dlHtml = detailRows.map(([k,v]) => `<dt>${k}</dt><dd>${escHtml(String(v))}</dd>`).join('');
+    const inputHtml = inputPreview ? `<div class="io-label" style="margin-top:8px;">Input</div><pre>${inputPreview}</pre>` : '';
+    const outputHtml = outputPreview ? `<div class="io-label" style="margin-top:8px;">Output</div><pre>${outputPreview}</pre>` : '';
+
+    const childrenHtml = span._children?.length
+      ? `<div class="span-children">${renderSpanNodes(span._children, depth+1)}</div>`
+      : '';
+
+    return `
+      <div>
+        <div class="span-row" style="margin-left:${depth*0}px">
+          <span class="span-type-badge st-${span.span_type}">${span.span_type}</span>
+          <span class="span-name">${escHtml(span.name)}</span>
+          ${span.duration_ms != null ? `<span class="span-dur">${fmtMs(span.duration_ms)}</span>` : ''}
+          ${tokens ? `<span class="span-tokens">${tokens}</span>` : ''}
+          ${span.cost_usd ? `<span class="span-cost">${fmtCost(span.cost_usd)}</span>` : ''}
+          ${statusMark}
+        </div>
+        <div class="span-detail">
+          <dl class="dl">${dlHtml}</dl>
+          ${inputHtml}${outputHtml}
+        </div>
+        ${childrenHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+async function deleteTrace(traceId) {
+  if (!confirm('Delete this trace?')) return;
+  try {
+    await fetch(`/api/traces/${traceId}`, { method: 'DELETE' });
+    currentTraceId = null;
+    renderTraceList();
+    loadHeaderStats();
+  } catch(e) {
+    alert('Failed to delete: ' + e.message);
+  }
+}
+
+// ── Stats Dashboard ───────────────────────────────────────────────────────────
+async function renderStats() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = '<div class="loading">Loading dashboard…</div>';
+
+  try {
+    const [stats, costData, latencyData] = await Promise.all([
+      api('/api/stats'),
+      api('/api/stats/cost'),
+      api('/api/stats/latency'),
+    ]);
+
+    const errPct = ((stats.error_rate || 0) * 100).toFixed(1);
+    const successPct = (100 - parseFloat(errPct)).toFixed(1);
+
+    main.innerHTML = `
+      <div class="detail">
+        <h2 style="margin-bottom:20px;">Dashboard</h2>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="sc-label">Total Traces</div>
+            <div class="sc-value">${stats.total_traces || 0}</div>
+            <div class="sc-sub">${stats.completed || 0} completed · ${stats.failed || 0} failed</div>
+          </div>
+          <div class="stat-card">
+            <div class="sc-label">Success Rate</div>
+            <div class="sc-value" style="color:var(--green)">${successPct}%</div>
+            <div class="sc-sub">${errPct}% error rate</div>
+          </div>
+          <div class="stat-card">
+            <div class="sc-label">Avg Latency</div>
+            <div class="sc-value" style="color:var(--yellow)">${fmtMs(stats.avg_duration_ms)}</div>
+            <div class="sc-sub">P95: ${fmtMs(latencyData.p95)} · P99: ${fmtMs(latencyData.p99)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="sc-label">Total Cost</div>
+            <div class="sc-value" style="color:var(--green)">${fmtCost(stats.total_cost_usd)}</div>
+            <div class="sc-sub">${stats.total_tokens ? stats.total_tokens.toLocaleString() + ' tokens' : '—'}</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h3>Cost by Model</h3>
+            <canvas id="costChart" height="200"></canvas>
+          </div>
+          <div class="chart-card">
+            <h3>Latency Percentiles (ms)</h3>
+            <canvas id="latencyChart" height="200"></canvas>
+          </div>
+        </div>
+
+        ${costData.length > 0 ? `
+          <div class="chart-card" style="margin-top:16px;">
+            <h3>Model Usage Breakdown</h3>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead><tr style="color:var(--text3);border-bottom:1px solid var(--border);">
+                <th style="text-align:left;padding:8px 4px;">Model</th>
+                <th style="text-align:right;padding:8px 4px;">Spans</th>
+                <th style="text-align:right;padding:8px 4px;">Tokens</th>
+                <th style="text-align:right;padding:8px 4px;">Cost</th>
+              </tr></thead>
+              <tbody>${costData.map(r => `
+                <tr style="border-bottom:1px solid var(--border);">
+                  <td style="padding:8px 4px;">${escHtml(r.model || '—')}</td>
+                  <td style="text-align:right;padding:8px 4px;color:var(--text2)">${r.span_count}</td>
+                  <td style="text-align:right;padding:8px 4px;color:var(--blue)">${(r.total_tokens||0).toLocaleString()}</td>
+                  <td style="text-align:right;padding:8px 4px;color:var(--green)">${fmtCost(r.total_cost_usd)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    // Cost chart
+    if (costData.length > 0) {
+      const ctx = document.getElementById('costChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: costData.map(r => r.model || 'unknown'),
+          datasets: [{
+            data: costData.map(r => r.total_cost_usd || 0),
+            backgroundColor: ['#6366f1','#06b6d4','#22c55e','#f59e0b','#ef4444','#8b5cf6'],
+            borderWidth: 0,
+          }]
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12 } } },
+          cutout: '65%',
+        }
+      });
+    }
+
+    // Latency chart
+    const lctx = document.getElementById('latencyChart').getContext('2d');
+    new Chart(lctx, {
+      type: 'bar',
+      data: {
+        labels: ['P50', 'P95', 'P99'],
+        datasets: [{
+          data: [latencyData.p50 || 0, latencyData.p95 || 0, latencyData.p99 || 0],
+          backgroundColor: ['rgba(99,102,241,0.7)', 'rgba(245,158,11,0.7)', 'rgba(239,68,68,0.7)'],
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3148' } },
+          y: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3148' } }
+        }
+      }
+    });
+
+  } catch(e) {
+    main.innerHTML = `<div class="error-msg">Failed to load dashboard: ${e.message}</div>`;
+  }
+}
+
+// ── Escape HTML ───────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  await loadHeaderStats();
+  renderTraceList();
+  // Refresh header stats every 30s
+  setInterval(loadHeaderStats, 30000);
+})();
+</script>
+</body>
+</html>

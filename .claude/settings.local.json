@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python examples/basic_tracing.py)",
+      "Bash(.venv/bin/python examples/multi_step_agent.py)",
+      "Bash(.venv/bin/python examples/langchain_agent.py)"
+    ]
+  }
+}
